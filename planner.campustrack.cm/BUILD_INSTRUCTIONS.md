@@ -4,7 +4,7 @@ CampusTrack Planner is made of two independent Git repositories that must be dep
 
 | Repository | Path | Stack | Deployed at |
 |---|---|---|---|
-| `planner-api.campustrack.cm` | `../planner-api.campustrack.cm` | Laravel 11 + Sanctum 4 (PHP 8.2) | `https://planner-api.campustrack.cm` |
+| `planner-api.campustrack.cm` | `../planner-api.campustrack.cm` | Laravel 12 + Sanctum 4 (PHP 8.2) | `https://planner-api.campustrack.cm` |
 | `planner.campustrack.cm` | this repository | React 19 + Vite 6 (Node 20) | `https://planner.campustrack.cm` |
 
 The front-end is a static bundle: it needs the **API URL at build time** (`VITE_API_BASE_URL`). Deploy the API first, then build the front-end with the final API URL.
@@ -81,7 +81,7 @@ npm run dev                  # http://localhost:3000
 | `admin.<code>@campustrack.com` | `password` | administrateur (one per department) |
 | `prof.<code>@campustrack.com` | `password` | professeur |
 
-`<code>` is a department code: `INFO`, `MATH`, `PHYS`, `LANG`, `ECO`. Change every password before exposing the instance.
+`<code>` is a department code: `INFO`, `MATH`, `PHYS`, `LANG`, `ECO`. These accounts exist only after a local/demo `db:seed`: never seed demo data in production.
 
 New accounts created through the front-end stay pending (`is_approved = false`) and get a 403 until a super-admin approves them from the Users screen.
 
@@ -135,10 +135,12 @@ php artisan view:cache
 php artisan optimize:clear          # run only if you need to drop stale caches
 ```
 
-Seed the roles/permissions once on a fresh instance (this also creates the super-admin):
+Seed a fresh instance once. In production this installs only roles/permissions, the
+super-admin and the plan catalogue (no demo data). The super-admin password comes from
+`SUPER_ADMIN_PASSWORD` (environment, not cached config) or is generated and printed once:
 
 ```bash
-php artisan db:seed --class=RolesAndPermissionsSeeder
+SUPER_ADMIN_PASSWORD='choose-a-long-passphrase' php artisan db:seed --force
 php artisan route:list --path=api           # sanity check: the app boots and /api routes exist
 ```
 

@@ -20,6 +20,12 @@ export type RegistrableRole = (typeof REGISTRABLE_ROLES)[number];
 
 export const registerSchema = z
   .object({
+    // Code de l'école (communiqué par son administration) : le compte y est rattaché.
+    school_code: z
+      .string()
+      .trim()
+      .min(1, "Le code de l'école est requis")
+      .max(255, "Le code de l'école est trop long"),
     name: z
       .string()
       .min(1, 'Le nom est requis')

@@ -9,7 +9,7 @@ The project is split into two independent Git repositories:
 
 | Repository | Path | Stack | Deployed at |
 |---|---|---|---|
-| **API** | [`planner-api.campustrack.cm`](planner-api.campustrack.cm) | Laravel 11 + Sanctum 4 (PHP 8.2) | `https://planner-api.campustrack.cm` |
+| **API** | [`planner-api.campustrack.cm`](planner-api.campustrack.cm) | Laravel 12 + Sanctum 4 (PHP 8.2) | `https://planner-api.campustrack.cm` |
 | **Frontend** | [`planner.campustrack.cm`](planner.campustrack.cm) | React 19 + Vite 6 (Node 20) | `https://planner.campustrack.cm` |
 
 ---
@@ -24,15 +24,24 @@ The project is split into two independent Git repositories:
 - **Self-service school onboarding** — any school creates its space at `/signup`
   (school + admin account, signed in immediately, free trial), picks a plan, pays by mobile
   money and gets the plan activated automatically: no super-admin action at any step.
-- Individual account registration (staff of an existing school) with approval workflow.
+- Individual account registration (staff or student of an existing school) with approval
+  workflow: the applicant enters the **school code** (the school's slug, shown to its
+  administrators on the *Users* page) and the account is attached to that school only.
+- Strict isolation between schools: every account other than the super-admin belongs to a
+  school; `exists` and `unique` validation rules only see the current school's records
+  (codes such as `INFO` or `A101` can be reused by every school).
 - **Password reset** for every account (super-admin and school users): *Forgot password?* on
   the sign-in page, link sent by email to the SPA (`FRONTEND_URL`), valid 60 minutes, other
   sessions closed after the change. The super-admin sets the sending account (SMTP server,
   sender address, default `admin@focusrent.cm`) in *Admin console → Emails* and tests it from
   there (connection + test email).
 - AI-assisted scheduling via a server-side Gemini proxy (the API key never reaches the browser).
-- **In progress** — multi-tenancy, subscription packs, Nexah SMS and MamoniPay (PayMe)
-  payments. See [the implementation plan](PLAN_IMPLEMENTATION_SAAS_MULTITENANT.md).
+- Multi-tenancy, subscription packs, Nexah SMS and MamoniPay (PayMe) payments. The amount and
+  the billing period always come from the chosen plan (server side); a PayMe confirmation for
+  a lower amount never activates the plan.
+- Public demo tenant (`/api/demo-login`): visitors can explore and edit teaching resources,
+  but cannot delete, change accounts, roles, permissions or settings, nor use paid services
+  (AI, SMS).
 - **PayMe (MamoniPay) payments** — aligned on the real Partner API contract
   ([docs/FEUILLE_DE_ROUTE_PAYME.md](docs/FEUILLE_DE_ROUTE_PAYME.md) §§ 1–5): active
   verification (the billing page polls, the scheduler reconciles every minute), expiry,
@@ -44,7 +53,7 @@ The project is split into two independent Git repositories:
 
 ## Tech stack
 
-**API** — Laravel 11, PHP 8.2, Laravel Sanctum (SPA session cookies),
+**API** — Laravel 12, PHP 8.2 (production) / 8.3 (CI, dev tools), Laravel Sanctum (SPA session cookies),
 `spatie/laravel-permission`, `nwidart/laravel-modules` (module `Planning`), MySQL 8.
 
 **Frontend** — React 19, TypeScript, Vite 6, TanStack Router + Query, axios, Tailwind CSS 4,
@@ -63,7 +72,7 @@ campustrack planner/
 │   └── docs/ + api-docs.md       # API reference
 ├── planner.campustrack.cm/       # React frontend (planner.campustrack.cm)
 │   └── src/                      # routes, components, services, hooks
-├── PLAN_IMPLEMENTATION_SAAS_MULTITENANT.md   # SaaS multi-tenant implementation plan
+├── docs/                         # PayMe roadmap and audit
 └── README.md
 ```
 
@@ -130,7 +139,9 @@ npm run dev                  # http://localhost:3000
 | `prof.<code>@campustrack.com` | `password` | professeur |
 
 `<code>` is a department code: `INFO`, `MATH`, `PHYS`, `LANG`, `ECO`.
-**Change every password before exposing the instance.**
+These accounts are **local/demo only**. In production, `php artisan db:seed --force` installs
+only roles/permissions, the super-admin (password taken from `SUPER_ADMIN_PASSWORD`, otherwise
+random and printed once) and the plan catalogue; demo data is skipped unless `SEED_DEMO_DATA=1`.
 
 ---
 
@@ -186,6 +197,18 @@ VITE_API_BASE_URL=https://planner-api.campustrack.cm VITE_APP_NAME="Campus Plann
 4. `FRONTEND_URL` in the API `.env` (e.g. `https://planner.campustrack.cm`): password reset
    links point to it. Then Admin console → *Emails*: SMTP account, save, **Test the connection**.
    The super-admin account is `admin@focusrent.cm` (the migration renames the existing one).
+
+**Production `.env` checklist (API):** `APP_ENV=production`, `APP_DEBUG=false`,
+`APP_URL=https://planner-api.campustrack.cm`, `FRONTEND_URL=https://planner.campustrack.cm`,
+`SESSION_DOMAIN=.campustrack.cm`, `SESSION_SECURE_COOKIE=true`,
+`SANCTUM_STATEFUL_DOMAINS=planner.campustrack.cm`,
+`CORS_ALLOWED_ORIGINS=https://planner.campustrack.cm`, `LOG_LEVEL=warning`, MySQL `DB_*`.
+On the frontend host, `config.js` must set `apiBaseUrl` to the API address.
+
+**Migration `2026_12_12_000000_scope_unique_codes_per_tenant`** replaces the global unique
+indexes on department/room/class/course codes and student/teacher emails and matricules by
+per-school indexes (`tenant_id` + column). It is safe to run on existing data; rolling it back
+fails if two schools already share a code (the old schema cannot hold that data).
 
 Serve `dist/` as a static SPA (fallback to `index.html`, HTTPS mandatory). Full details,
 including environment variables, CORS and background jobs, are in

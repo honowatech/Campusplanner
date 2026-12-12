@@ -125,6 +125,11 @@ const translations = {
     newTeacher: 'New Teacher',
     searchTeachers: 'Search teachers...',
     fullName: 'Full Name',
+    schoolCode: 'School code',
+    schoolCodeHelp: 'Ask your school administration for it.',
+    schoolCodeLabel: 'School code for staff and student sign-up',
+    schoolCodeShare:
+      'Share it with your staff and students: they enter it when creating their account.',
     department: 'Department',
     colorTag: 'Color Tag',
     speciality: 'speciality',
@@ -561,6 +566,11 @@ const translations = {
     newTeacher: 'Nouvel Enseignant',
     searchTeachers: 'Rechercher enseignants...',
     fullName: 'Nom Complet',
+    schoolCode: "Code de l'école",
+    schoolCodeHelp: "Demandez-le à l'administration de votre établissement.",
+    schoolCodeLabel: "Code de l'école pour les inscriptions",
+    schoolCodeShare:
+      'Communiquez-le à votre personnel et à vos étudiants : ils le saisissent en créant leur compte.',
     department: 'Département',
     colorTag: 'Étiquette Couleur',
     speciality: 'Spécialité',

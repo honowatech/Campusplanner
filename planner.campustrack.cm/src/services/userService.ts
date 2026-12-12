@@ -12,6 +12,7 @@ export type UserParams = {
 };
 
 export type RegisterUserData = {
+  school_code: string;
   name: string;
   email: string;
   password: string;

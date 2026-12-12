@@ -51,6 +51,8 @@ export type User = {
   permissions?: string[];
   features?: string[];
   subscription?: SubscriptionSummary | null;
+  /** École du compte (absente pour le super-admin). `slug` = code d'inscription. */
+  tenant?: { id: number; name: string; slug: string; is_demo?: boolean } | null;
   created_at?: string;
   updated_at?: string;
   role?: UserRole;

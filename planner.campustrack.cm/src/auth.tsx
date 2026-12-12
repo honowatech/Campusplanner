@@ -15,6 +15,7 @@ type ApiUserWithRoles = {
   permissions?: Permission[];
   features?: string[];
   subscription?: SubscriptionSummary | null;
+  tenant?: User['tenant'];
 };
 
 function convertApiUserToUser(apiUser: ApiUserWithRoles, defaultRole: UserRole = 'etudiant'): User {
@@ -42,6 +43,14 @@ function convertApiUserToUser(apiUser: ApiUserWithRoles, defaultRole: UserRole =
     features: apiUser.features ?? [],
     subscription: apiUser.subscription ?? null,
     department_id: apiUser.department_id,
+    tenant: apiUser.tenant
+      ? {
+          id: apiUser.tenant.id,
+          name: apiUser.tenant.name,
+          slug: apiUser.tenant.slug,
+          is_demo: apiUser.tenant.is_demo,
+        }
+      : null,
   };
 }
 
@@ -174,7 +183,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ): Promise<{ intendedPackId: number | null }> => {
     setApiError(null);
     const result = await onboardingService.signup(payload);
-    setUser(convertApiUserToUser(result.user as unknown as ApiUserWithRoles, 'administrateur'));
+    const signedUp = result.user as unknown as ApiUserWithRoles;
+    setUser(
+      convertApiUserToUser(
+        { ...signedUp, tenant: signedUp.tenant ?? result.tenant ?? null },
+        'administrateur',
+      ),
+    );
     setIsAuthenticated(true);
     localStorage.setItem('show-login-toast', 'true');
     return { intendedPackId: result.intended_pack_id };

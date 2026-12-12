@@ -54,6 +54,8 @@ export const Login: React.FC<LoginProps> = ({
   const [registerSuccess, setRegisterSuccess] = useState(false);
 
   // Formulaire d'inscription
+  const [regSchoolCode, setRegSchoolCode] = useState('');
+  const [regApiErrors, setRegApiErrors] = useState<Record<string, string[]>>({});
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
@@ -106,9 +108,11 @@ export const Login: React.FC<LoginProps> = ({
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     clearAllRegisterErrors();
+    setRegApiErrors({});
     setRegisterSuccess(false);
 
     const result = validateRegister({
+      school_code: regSchoolCode,
       name: regName,
       email: regEmail,
       password: regPassword,
@@ -128,8 +132,14 @@ export const Login: React.FC<LoginProps> = ({
       setRegisterSuccess(true);
       setEmail(regEmail);
       setMode('login');
-    } catch {
-      // Le toast d'erreur est affiché par le hook useRegister
+    } catch (error) {
+      // Le toast d'erreur est affiché par le hook useRegister ; les erreurs de
+      // champs (422, ex. code d'école inconnu) s'affichent sous les inputs.
+      const axiosError = error as AxiosError<{ data?: Record<string, string[]> }>;
+      const fieldErrors = axiosError.response?.data?.data;
+      if (fieldErrors && typeof fieldErrors === 'object' && !Array.isArray(fieldErrors)) {
+        setRegApiErrors(fieldErrors);
+      }
     }
   };
 
@@ -273,6 +283,50 @@ export const Login: React.FC<LoginProps> = ({
             </form>
           ) : (
             <form onSubmit={handleRegisterSubmit} className="space-y-4 mb-6">
+              <div>
+                <label
+                  htmlFor="register-school-code"
+                  className="block text-sm font-medium text-gray-700 mb-1"
+                >
+                  {t('schoolCode')}
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <Building2 size={18} className="text-gray-400" />
+                  </div>
+                  <input
+                    id="register-school-code"
+                    type="text"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={regSchoolCode}
+                    onChange={(e) => {
+                      setRegSchoolCode(e.target.value);
+                      clearRegisterError('school_code');
+                      setRegApiErrors((prev) => ({ ...prev, school_code: [] }));
+                    }}
+                    disabled={registerMutation.isPending}
+                    aria-describedby="register-school-code-help"
+                    className={`block w-full pl-10 pr-3 py-2 border rounded-lg focus:ring-2 focus:ring-offset-2 sm:text-sm transition-colors ${
+                      registerErrors.school_code || regApiErrors.school_code?.length
+                        ? 'border-red-300 focus:ring-red-500 focus:border-red-500'
+                        : 'border-gray-300 focus:ring-indigo-500 focus:border-indigo-500'
+                    }`}
+                    placeholder="mon-ecole"
+                  />
+                </div>
+                {registerErrors.school_code ? (
+                  <p className="mt-1 text-sm text-red-600">{registerErrors.school_code}</p>
+                ) : regApiErrors.school_code?.length ? (
+                  <p className="mt-1 text-sm text-red-600">{regApiErrors.school_code[0]}</p>
+                ) : (
+                  <p id="register-school-code-help" className="mt-1 text-xs text-gray-500">
+                    {t('schoolCodeHelp')}
+                  </p>
+                )}
+              </div>
+
               <div>
                 <label
                   htmlFor="register-name"

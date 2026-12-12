@@ -14,6 +14,8 @@ export type SchoolSignupPayload = {
 export type SchoolSignupResult = {
   // Utilisateur authentifié (même forme que /api/auth-user).
   user: Record<string, unknown>;
+  // École créée (son `slug` sert de code d'inscription au personnel).
+  tenant?: { id: number; name: string; slug: string; is_demo?: boolean };
   intended_pack_id: number | null;
 };
 
