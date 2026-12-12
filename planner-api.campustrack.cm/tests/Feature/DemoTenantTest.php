@@ -101,4 +101,29 @@ class DemoTenantTest extends TestCase
             ->deleteJson('/api/rooms/'.$room->id)
             ->assertOk();
     }
+
+    /** @test */
+    public function sensitive_writes_are_blocked_on_demo_tenant(): void
+    {
+        $demo = Tenant::where('is_demo', true)->firstOrFail();
+
+        $admin = User::factory()->create(['tenant_id' => $demo->id]);
+        setPermissionsTeamId($demo->id);
+        $admin->assignRole('administrateur');
+
+        $this->actingAs($admin);
+        $blocked = __('api.errors.demo_sensitive_disabled');
+
+        $this->putJson("/api/users/{$admin->id}", ['password' => 'piratage123'])->assertForbidden()->assertJsonPath('message', $blocked);
+        $this->postJson('/api/users', ['name' => 'x', 'email' => 'x@example.com', 'password' => 'password1'])->assertForbidden()->assertJsonPath('message', $blocked);
+        $this->postJson("/api/users/{$admin->id}/permissions", ['permissions' => ['rooms.view']])->assertForbidden()->assertJsonPath('message', $blocked);
+        $this->postJson('/api/roles', ['name' => 'pirate'])->assertForbidden()->assertJsonPath('message', $blocked);
+        $this->postJson('/api/ai/generate', ['prompt' => 'Bonjour'])->assertForbidden()->assertJsonPath('message', $blocked);
+        $this->postJson('/api/sms/send', ['to' => '237600000000', 'message' => 'x'])->assertForbidden()->assertJsonPath('message', $blocked);
+        $this->putJson('/api/settings', [])->assertForbidden()->assertJsonPath('message', $blocked);
+
+        // Lecture et ressources pédagogiques restent ouvertes.
+        $this->getJson('/api/users')->assertOk();
+        $this->postJson('/api/rooms', [])->assertStatus(422);
+    }
 }

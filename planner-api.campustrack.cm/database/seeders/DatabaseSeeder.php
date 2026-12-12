@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Support\RoleCatalog;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Modules\Planning\Database\Seeders\DatabaseSeeder as PlanningDatabaseSeeder;
@@ -12,6 +13,19 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
+        // Ce seeder remplit la base de données de démonstration (comptes au
+        // mot de passe `password`, ~200 étudiants fictifs). En production, on
+        // n'exécute que l'indispensable : rôles/permissions, super-admin
+        // (mot de passe aléatoire) et catalogue des formules.
+        if (app()->isProduction() && ! env('SEED_DEMO_DATA')) {
+            $this->command->warn('Production : données de démonstration ignorées (SEED_DEMO_DATA=1 pour les forcer).');
+            RoleCatalog::seedPermissions();
+            RoleCatalog::seedGlobalRole();
+            $this->call([SuperAdminSeeder::class, PackSeeder::class]);
+
+            return;
+        }
+
         $this->command->info('🌱 Starting database seeding...');
         $this->command->newLine();
 

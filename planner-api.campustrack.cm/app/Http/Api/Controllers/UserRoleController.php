@@ -4,6 +4,7 @@ namespace App\Http\Api\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\RoleCatalog;
 use App\Traits\HttpResponses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -173,6 +174,16 @@ class UserRoleController extends Controller
             'permissions' => 'required|array',
             'permissions.*' => 'exists:permissions,name',
         ]);
+
+        // Mêmes garde-fous que pour les rôles : les permissions de la
+        // plateforme (gestion des tenants, paiements…) restent au super-admin.
+        if (! $request->user()->hasRole('super-admin')) {
+            $forbidden = array_values(array_intersect($validated['permissions'], RoleCatalog::PLATFORM_PERMISSIONS));
+
+            if ($forbidden !== []) {
+                abort(403, __('resources.roles.platform_permissions_reserved', ['permissions' => implode(', ', $forbidden)]));
+            }
+        }
 
         $user->givePermissionTo($validated['permissions']);
 

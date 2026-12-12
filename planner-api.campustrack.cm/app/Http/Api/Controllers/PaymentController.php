@@ -46,6 +46,13 @@ class PaymentController extends Controller
                 $request->header('Idempotency-Key'),
             );
         } catch (\RuntimeException $e) {
+            // Refus métier explicites du service uniquement (`\RuntimeException`
+            // exacte) : une erreur SQL ou réseau (sous-classes) ne doit jamais
+            // remonter son message au client.
+            if ($e::class !== \RuntimeException::class) {
+                throw $e;
+            }
+
             return $this->error(null, $e->getMessage(), 422);
         }
 

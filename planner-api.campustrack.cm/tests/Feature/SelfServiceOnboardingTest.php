@@ -82,7 +82,9 @@ class SelfServiceOnboardingTest extends TestCase
         // 2. Il utilise l'application tout de suite (essai gratuit, socle).
         $this->getJson('/api/auth-user')
             ->assertOk()
-            ->assertJsonPath('data.subscription.status', 'trial');
+            ->assertJsonPath('data.subscription.status', 'trial')
+            // Code de l'école, à communiquer au personnel pour /register.
+            ->assertJsonPath('data.tenant.slug', 'institut-universitaire-du-golfe');
         $this->getJson('/api/rooms')->assertOk();
 
         // 3. Il paie la formule choisie.
@@ -164,5 +166,25 @@ class SelfServiceOnboardingTest extends TestCase
         $this->postJson('/api/billing/checkout', ['pack_id' => $pack->id, 'phone' => '699000000'])
             ->assertStatus(422)
             ->assertJsonPath('message', __('admin.payments.gateway_unavailable'));
+    }
+
+    /** @test */
+    public function a_monthly_plan_cannot_be_bought_as_an_annual_subscription(): void
+    {
+        Http::fake();
+        $pack = Pack::where('slug', 'premium-monthly')->firstOrFail();
+
+        $this->asSpaClient()->postJson('/api/onboarding', $this->signupPayload())->assertCreated();
+
+        $this->postJson('/api/billing/checkout', [
+            'pack_id' => $pack->id,
+            'phone' => '699000000',
+            'billing_period' => 'annual',
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', __('admin.payments.period_mismatch'));
+
+        $this->assertSame(0, Payment::query()->count());
+        Http::assertNothingSent();
     }
 }

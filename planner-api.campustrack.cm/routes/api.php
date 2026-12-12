@@ -141,8 +141,12 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::put('features/{id}', [AdminFeatureController::class, 'update']);
 
         Route::post('impersonate', [AdminImpersonationController::class, 'impersonate']);
-        Route::post('impersonate/stop', [AdminImpersonationController::class, 'stop']);
     });
+
+    // Fin d'impersonation : appelée sous l'identité de l'école impersonnée,
+    // donc hors du groupe super-admin ; le contrôleur exige la trace
+    // `impersonator_id` en session et un compte d'origine super-admin.
+    Route::post('admin/impersonate/stop', [AdminImpersonationController::class, 'stop']);
 
     // === SMS (Nexah, par tenant) ===
     Route::middleware(['feature:sms'])->group(function () {

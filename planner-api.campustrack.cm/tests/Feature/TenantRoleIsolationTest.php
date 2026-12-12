@@ -63,4 +63,38 @@ class TenantRoleIsolationTest extends TestCase
             ->assertJsonFragment(['name' => 'administrateur'])
             ->assertJsonMissing(['name' => 'School B']);
     }
+
+    /** @test */
+    public function tenant_admin_cannot_grant_platform_permissions_directly(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('administrateur');
+
+        $this->actingAs($admin);
+
+        $this->postJson("/api/users/{$admin->id}/permissions", [
+            'permissions' => ['roles.manage', 'permissions.manage'],
+        ])->assertStatus(403);
+
+        $this->assertFalse($admin->fresh()->hasDirectPermission('roles.manage'));
+
+        // Une permission d'école reste attribuable.
+        $this->postJson("/api/users/{$admin->id}/permissions", [
+            'permissions' => ['rooms.view'],
+        ])->assertOk();
+    }
+
+    /** @test */
+    public function super_admin_can_grant_platform_permissions(): void
+    {
+        $super = User::factory()->create();
+        $super->assignRole('super-admin');
+
+        $target = User::factory()->create();
+
+        $this->actingAs($super);
+        $this->postJson("/api/users/{$target->id}/permissions", [
+            'permissions' => ['roles.manage'],
+        ])->assertOk();
+    }
 }

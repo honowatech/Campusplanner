@@ -30,6 +30,8 @@ return [
         'retrieved' => 'Payments retrieved',
         'canceled' => 'Payment request canceled',
         'demo_disabled' => 'Real payments are disabled on the demo tenant.',
+        'period_mismatch' => 'The billing period does not match the selected plan.',
+        'technical_error' => 'The payment could not be started because of a technical error. Please try again in a few minutes.',
         'gateway_unavailable' => 'Online payment is temporarily unavailable. Please try again later.',
         'already_pending' => 'A payment is already awaiting confirmation on your phone. Confirm it or cancel it before starting a new one.',
     ],
@@ -85,6 +87,7 @@ return [
 
     'impersonation' => [
         'started' => 'Impersonation started',
+        'forbidden_target' => 'Only a school account (not a super-admin) can be impersonated.',
         'none_active' => 'No impersonation active.',
         'admin_not_found' => 'Administrator account not found.',
         'stopped' => 'Impersonation stopped',

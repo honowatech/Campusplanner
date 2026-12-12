@@ -30,6 +30,8 @@ return [
         'retrieved' => 'Paiements récupérés',
         'canceled' => 'Demande de paiement annulée',
         'demo_disabled' => 'Les paiements réels sont désactivés sur le tenant démo.',
+        'period_mismatch' => 'La période de facturation ne correspond pas à la formule choisie.',
+        'technical_error' => "Le paiement n'a pas pu être initié à cause d'une erreur technique. Réessayez dans quelques minutes.",
         'gateway_unavailable' => 'Le paiement en ligne est momentanément indisponible. Réessayez plus tard.',
         'already_pending' => 'Un paiement attend déjà votre validation sur votre téléphone. Validez-le ou annulez-le avant d\'en lancer un nouveau.',
     ],
@@ -85,6 +87,7 @@ return [
 
     'impersonation' => [
         'started' => 'Impersonation démarrée',
+        'forbidden_target' => "Seul un compte d'école (hors super-admin) peut être impersonné.",
         'none_active' => 'Aucune impersonation active.',
         'admin_not_found' => 'Compte administrateur introuvable.',
         'stopped' => 'Impersonation terminée',

@@ -4,7 +4,9 @@ namespace App\Http\Api\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AuditService;
 use App\Support\AuthPayload;
+use App\Support\TenantContext;
 use App\Traits\HttpResponses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,9 +28,22 @@ class AdminImpersonationController extends Controller
             'user_id' => 'required|integer|exists:users,id',
         ]);
 
-        $target = User::findOrFail($validated['user_id']);
+        // Route réservée au super-admin : recherche hors cloisonnement.
+        $target = User::query()->withoutGlobalScopes()->findOrFail($validated['user_id']);
+        $admin = $request->user();
 
-        $request->session()->put('impersonator_id', $request->user()->id);
+        // On n'impersonne qu'un compte d'école : jamais un autre super-admin
+        // (ni soi-même), jamais un compte hors tenant.
+        if ($target->id === $admin->id || $target->tenant_id === null || $target->isSuperAdmin()) {
+            return $this->error(null, __('admin.impersonation.forbidden_target'), 403);
+        }
+
+        AuditService::record('impersonation.started', $target, [], [
+            'impersonator_id' => $admin->id,
+            'tenant_id' => $target->tenant_id,
+        ]);
+
+        $request->session()->put('impersonator_id', $admin->id);
 
         Auth::guard('web')->login($target);
         $request->session()->regenerate();
@@ -41,17 +56,21 @@ class AdminImpersonationController extends Controller
      */
     public function stop(Request $request): JsonResponse
     {
-        $adminId = $request->session()->pull('impersonator_id');
+        $adminId = $request->hasSession() ? $request->session()->pull('impersonator_id') : null;
 
         if (! $adminId) {
             return $this->error(null, __('admin.impersonation.none_active'), 400);
         }
 
-        $admin = User::find($adminId);
+        $admin = TenantContext::run(null, fn () => User::query()->withoutGlobalScopes()->find($adminId));
 
-        if (! $admin) {
+        if (! $admin || ! $admin->isSuperAdmin()) {
             return $this->error(null, __('admin.impersonation.admin_not_found'), 404);
         }
+
+        AuditService::record('impersonation.stopped', $request->user(), [], [
+            'impersonator_id' => $admin->id,
+        ]);
 
         Auth::guard('web')->login($admin);
         $request->session()->regenerate();

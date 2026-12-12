@@ -20,6 +20,7 @@ class AuthController extends Controller
     public function register(StoreUserRequest $request): JsonResponse
     {
         $user = User::create([
+            'tenant_id' => $request->school()->id,
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),

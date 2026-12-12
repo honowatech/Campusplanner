@@ -126,6 +126,7 @@ class AccountSuspensionTest extends TestCase
 
         // Une vraie demande d'inscription pour contraster
         $this->postJson('/api/register', [
+            'school_code' => 'test',
             'name' => 'Nouvel Utilisateur',
             'email' => 'nouvel@example.com',
             'password' => 'Password123!',

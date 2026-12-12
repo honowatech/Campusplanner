@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Department;
+use App\Models\Tenant;
 use App\Models\User;
+use App\Support\TenantContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Tests\TestCase;
 
@@ -26,6 +28,7 @@ class RegistrationApprovalTest extends TestCase
     private function registerPayload(array $overrides = []): array
     {
         return array_merge([
+            'school_code' => 'test',
             'name' => 'Jean Dupont',
             'email' => 'jean.dupont@example.com',
             'password' => 'Password123!',
@@ -170,5 +173,58 @@ class RegistrationApprovalTest extends TestCase
 
         // Le compte admin existant (déjà validé par défaut) n'apparaît pas
         $this->assertNotContains($admin->id, array_column($response->json('data.users.data'), 'id'));
+    }
+
+    /** @test */
+    public function registration_attaches_the_account_to_the_school_of_the_code(): void
+    {
+        // En production la route est publique : aucun tenant dans le contexte.
+        TenantContext::forget();
+
+        $this->postJson('/api/register', $this->registerPayload(['school_code' => ' TEST ']))
+            ->assertStatus(201);
+
+        $user = User::withoutGlobalScopes()->where('email', 'jean.dupont@example.com')->sole();
+        $this->assertSame($this->defaultTenantId, $user->tenant_id);
+    }
+
+    /** @test */
+    public function registration_requires_an_active_real_school(): void
+    {
+        TenantContext::forget();
+        Tenant::create(['name' => 'Suspendue', 'slug' => 'suspendue', 'status' => 'suspended']);
+
+        $this->postJson('/api/register', $this->registerPayload(['school_code' => null]))
+            ->assertStatus(422)->assertJsonValidationErrors('school_code', 'data');
+        $this->postJson('/api/register', $this->registerPayload(['school_code' => 'inconnue']))
+            ->assertStatus(422)->assertJsonValidationErrors('school_code', 'data');
+        $this->postJson('/api/register', $this->registerPayload(['school_code' => 'demo']))
+            ->assertStatus(422)->assertJsonValidationErrors('school_code', 'data');
+        $this->postJson('/api/register', $this->registerPayload(['school_code' => 'suspendue']))
+            ->assertStatus(422)->assertJsonValidationErrors('school_code', 'data');
+
+        $this->assertSame(0, User::withoutGlobalScopes()->where('email', 'jean.dupont@example.com')->count());
+    }
+
+    /** @test */
+    public function registration_rejects_a_department_of_another_school(): void
+    {
+        $other = Tenant::create(['name' => 'Autre', 'slug' => 'autre', 'status' => 'active']);
+        $foreign = TenantContext::run($other->id, fn () => Department::factory()->create());
+
+        $this->postJson('/api/register', $this->registerPayload(['department_id' => $foreign->id]))
+            ->assertStatus(422)->assertJsonValidationErrors('department_id', 'data');
+    }
+
+    /** @test */
+    public function an_account_without_school_is_locked_out_unless_super_admin(): void
+    {
+        $orphan = TenantContext::run(null, fn () => User::factory()->create(['tenant_id' => null]));
+        $this->assertNull($orphan->fresh()->tenant_id);
+
+        $this->actingAs($orphan);
+        $this->getJson('/api/rooms')
+            ->assertStatus(403)
+            ->assertJsonPath('message', __('api.auth.no_school'));
     }
 }

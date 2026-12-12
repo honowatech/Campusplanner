@@ -7,6 +7,7 @@ use App\Models\Pack;
 use App\Models\Payment;
 use App\Models\PaymentGateway;
 use App\Models\Tenant;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -38,7 +39,11 @@ class PaymentService
     /**
      * Initie un paiement d'abonnement pour le tenant.
      *
-     * @throws \RuntimeException Tenant démo, passerelle absente ou paiement déjà en attente.
+     * La période et le montant viennent toujours du pack (côté serveur) : une
+     * période demandée qui ne correspond pas au pack est refusée, sinon on
+     * paierait un pack mensuel en obtenant un abonnement annuel.
+     *
+     * @throws \RuntimeException Tenant démo, période incohérente, passerelle absente ou paiement déjà en attente.
      */
     public function checkout(
         Tenant $tenant,
@@ -49,6 +54,10 @@ class PaymentService
     ): Payment {
         if ($tenant->is_demo) {
             throw new \RuntimeException(__('admin.payments.demo_disabled'));
+        }
+
+        if ($billingPeriod !== null && $billingPeriod !== $pack->billing_period) {
+            throw new \RuntimeException(__('admin.payments.period_mismatch'));
         }
 
         if ($idempotencyKey) {
@@ -77,7 +86,7 @@ class PaymentService
             throw new \RuntimeException(__('admin.payments.already_pending'));
         }
 
-        $period = $billingPeriod ?? $pack->billing_period;
+        $period = $pack->billing_period;
         $phoneNumber = $this->client->normalizePhone($phone);
 
         $payment = Payment::query()->create([
@@ -114,10 +123,13 @@ class PaymentService
         } catch (\Throwable $e) {
             Log::error('PayMe : exception lors de l\'initiation du paiement.', [
                 'payment_id' => $payment->id,
+                'exception' => $e::class,
                 'error' => $e->getMessage(),
             ]);
 
-            return $this->fail($payment, $e->getMessage());
+            // Le détail (SQL, URL, pile réseau…) reste dans les journaux : l'école
+            // ne voit qu'un message générique, stocké tel quel dans le paiement.
+            return $this->fail($payment, __('admin.payments.technical_error'));
         }
 
         if ($result['state'] === 'failed') {
@@ -293,6 +305,10 @@ class PaymentService
      */
     private function applyResult(Payment $payment, array $result): Payment
     {
+        if ($result['state'] === 'success' && $this->amountMismatch($payment, $result)) {
+            return $this->rejectAmount($payment, $result);
+        }
+
         return match ($result['state']) {
             'success' => $this->markPaid($payment, PaymentStatus::Paid, $result),
             'failed' => $this->fail($payment, $result['message'] ?? null, $result['gateway_status'] ?? null),
@@ -383,12 +399,65 @@ class PaymentService
             return $payment;
         }
 
+        if ($this->amountMismatch($payment, $result)) {
+            return $this->rejectAmount($payment, $result);
+        }
+
         AuditService::record('payment.recovered', $payment, [
             'status' => PaymentStatus::Failed->value,
             'gateway_status' => $payment->gateway_status,
         ], ['status' => PaymentStatus::Paid->value]);
 
         return $this->markPaid($payment, PaymentStatus::Paid, $result);
+    }
+
+    /**
+     * Montant confirmé par PayMe inférieur au montant attendu. PayMe ne
+     * renvoie pas toujours le montant à la vérification : absent, on s'en
+     * tient au montant fixé par le serveur à l'initiation.
+     *
+     * @param  array<string, mixed>  $result
+     */
+    private function amountMismatch(Payment $payment, array $result): bool
+    {
+        $confirmed = Arr::get($result, 'raw.data.amount');
+
+        if (! is_numeric($confirmed)) {
+            return false;
+        }
+
+        return (int) round((float) $confirmed) < (int) round((float) $payment->amount);
+    }
+
+    /**
+     * Refuse un paiement dont le montant confirmé ne couvre pas le prix :
+     * aucun abonnement n'est activé, l'écart est journalisé et audité.
+     *
+     * @param  array<string, mixed>  $result
+     */
+    private function rejectAmount(Payment $payment, array $result): Payment
+    {
+        $confirmed = Arr::get($result, 'raw.data.amount');
+
+        Log::warning('PayMe : montant confirmé inférieur au montant attendu.', [
+            'payment_id' => $payment->id,
+            'expected' => $payment->amount,
+            'confirmed' => $confirmed,
+        ]);
+
+        AuditService::record('payment.amount_mismatch', $payment, ['amount' => $payment->amount], [
+            'confirmed_amount' => $confirmed,
+        ]);
+
+        if ($payment->status === PaymentStatus::Failed->value) {
+            $payment->update([
+                'metadata' => array_merge($payment->metadata ?? [], ['error' => 'Montant confirmé inférieur au montant attendu.']),
+            ]);
+
+            return $payment->fresh();
+        }
+
+        return $this->fail($payment, 'Montant confirmé inférieur au montant attendu.', 'AMOUNT_MISMATCH');
     }
 
     private function recoveryWindow(Payment $payment): int
@@ -465,7 +534,10 @@ class PaymentService
             return;
         }
 
-        $period = $payment->metadata['billing_period'] ?? $pack->billing_period;
+        // La période est celle du pack payé : la valeur stockée dans les
+        // métadonnées n'est jamais crue si elle diffère (paiements antérieurs
+        // au correctif où le client pouvait choisir la période).
+        $period = $pack->billing_period;
 
         // `renew` prolonge depuis l'échéance courante si l'école est encore
         // abonnée (aucune période payée n'est perdue), sinon démarre maintenant.

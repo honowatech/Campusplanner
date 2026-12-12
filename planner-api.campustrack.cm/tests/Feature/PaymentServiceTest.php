@@ -12,6 +12,7 @@ use App\Services\PaymeClient;
 use App\Services\PaymentService;
 use App\Support\FeatureRegistry;
 use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -468,5 +469,122 @@ class PaymentServiceTest extends TestCase
 
         $this->assertEquals(PaymentStatus::Paid->value, $service->transition($payment, PaymentStatus::Pending)->status);
         $this->assertEquals(PaymentStatus::Refunded->value, $service->transition($payment, PaymentStatus::Refunded)->status);
+    }
+
+    // ── 13. Intégrité du montant et de la période ───────────────────────
+
+    /** @test */
+    public function checkout_refuses_a_period_that_does_not_match_the_pack(): void
+    {
+        $this->gateway();
+        Http::fake();
+
+        try {
+            app(PaymentService::class)->checkout($this->tenant(), $this->pack('premium-monthly'), '237699000000', 'annual');
+            $this->fail('Une exception était attendue.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame(__('admin.payments.period_mismatch'), $e->getMessage());
+        }
+
+        $this->assertSame(0, Payment::query()->count());
+        Http::assertNothingSent();
+    }
+
+    /** @test */
+    public function checkout_takes_amount_and_period_from_the_pack(): void
+    {
+        $this->gateway();
+        $this->fakePayme(['*/v1/payments/init' => $this->initOk('gw-annual')]);
+
+        $pack = $this->pack('standard-annual');
+        $payment = app(PaymentService::class)->checkout($this->tenant(), $pack, '237699000000', 'annual');
+
+        $this->assertEquals(300000, $payment->amount);
+        $this->assertSame('annual', $payment->metadata['billing_period']);
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/payments/init') && $r['amount'] === 300000);
+    }
+
+    /** @test */
+    public function a_confirmed_amount_below_the_price_does_not_activate_the_subscription(): void
+    {
+        $this->gateway();
+        $this->fakePayme(['*/v1/payments/verify/*' => $this->verifyStatus('Successful', ['amount' => 100])]);
+
+        $payment = $this->inProgressPayment('gw-short', $this->pack('premium-annual'));
+
+        app(PaymentService::class)->reconcilePending();
+
+        $payment->refresh();
+        $this->assertSame(PaymentStatus::Failed->value, $payment->status);
+        $this->assertSame('AMOUNT_MISMATCH', $payment->gateway_status);
+        $this->assertNull($payment->subscription_id);
+        $this->assertSame(0, $this->tenant()->subscriptions()->where('status', 'active')->count());
+        $this->assertDatabaseHas('audit_logs', ['event' => 'payment.amount_mismatch']);
+    }
+
+    /** @test */
+    public function a_late_validation_with_a_short_amount_is_not_recovered(): void
+    {
+        $this->gateway();
+        $this->fakePayme(['*/v1/payments/verify/*' => Http::sequence()
+            ->push(['success' => true, 'data' => ['status' => 'Payment in progress']], 200)
+            ->push(['success' => true, 'data' => ['status' => 'Successful', 'amount' => 10]], 200)]);
+
+        $payment = $this->inProgressPayment('gw-late-short');
+        $service = app(PaymentService::class);
+        $service->cancel($payment);
+
+        $this->travel(10)->minutes();
+        $service->reconcilePending();
+
+        $this->assertSame(PaymentStatus::Failed->value, $payment->fresh()->status);
+        $this->assertSame(0, $this->tenant()->subscriptions()->where('status', 'active')->count());
+    }
+
+    /** @test */
+    public function a_confirmed_amount_equal_to_the_price_activates_the_subscription(): void
+    {
+        $this->gateway();
+        $this->fakePayme(['*/v1/payments/verify/*' => $this->verifyStatus('Successful', ['amount' => 60000])]);
+
+        $payment = $this->inProgressPayment('gw-exact');
+
+        app(PaymentService::class)->reconcilePending();
+
+        $this->assertSame(PaymentStatus::Paid->value, $payment->fresh()->status);
+    }
+
+    /** @test */
+    public function a_forged_annual_period_in_metadata_only_grants_the_pack_period(): void
+    {
+        $this->gateway();
+        $this->fakePayme(['*/v1/payments/verify/*' => $this->verifyStatus('Successful')]);
+
+        $pack = $this->pack('premium-monthly');
+        $payment = $this->inProgressPayment('gw-forged', $pack, [
+            'metadata' => ['pack_id' => $pack->id, 'billing_period' => 'annual'],
+        ]);
+
+        app(PaymentService::class)->reconcilePending();
+
+        $subscription = $this->tenant()->subscriptions()->where('status', 'active')->sole();
+        $this->assertSame('monthly', $subscription->billing_period);
+        $this->assertTrue($subscription->ends_at->lte(now()->addMonth()->addDay()));
+        $this->assertSame(PaymentStatus::Paid->value, $payment->fresh()->status);
+    }
+
+    /** @test */
+    public function a_technical_failure_at_initiation_is_not_exposed_to_the_school(): void
+    {
+        $this->gateway();
+        $this->fakePayme(['*/v1/payments/init' => fn () => throw new ConnectionException(
+            'cURL error 7: Failed to connect to 10.0.0.12 port 443 (internal-payme-host)'
+        )]);
+
+        $payment = app(PaymentService::class)->checkout($this->tenant(), $this->pack(), '237699000000');
+
+        $this->assertSame(PaymentStatus::Failed->value, $payment->status);
+        $this->assertSame(__('admin.payments.technical_error'), $payment->metadata['error']);
+        $this->assertStringNotContainsString('10.0.0.12', json_encode($payment->toArray()));
     }
 }

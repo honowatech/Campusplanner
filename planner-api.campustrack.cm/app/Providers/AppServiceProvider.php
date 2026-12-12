@@ -5,9 +5,11 @@ namespace App\Providers;
 use App\Models\User;
 use App\Policies\PlanningPolicy;
 use App\Policies\ShiftPlanningPolicy;
+use App\Validation\TenantAwareValidator;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\ServiceProvider;
 use Modules\Planning\Entities\Planning;
 use Modules\Planning\Entities\ShiftPlanning;
@@ -27,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // `exists` limité à l'école courante pour les tables cloisonnées.
+        Validator::resolver(fn ($translator, $data, $rules, $messages, $attributes) => new TenantAwareValidator($translator, $data, $rules, $messages, $attributes));
+
         // Les entités du module Planning vivent hors d'App\Models :
         // leurs policies doivent être enregistrées explicitement.
         Gate::policy(Planning::class, PlanningPolicy::class);

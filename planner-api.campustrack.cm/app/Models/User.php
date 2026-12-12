@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -123,5 +124,19 @@ class User extends Authenticatable
         }
 
         return $this->teacher->courses()->pluck('courses.id')->all();
+    }
+
+    /**
+     * Porte le rôle global `super-admin`, quel que soit le contexte de tenant
+     * courant (la relation `roles` de spatie est filtrée par équipe).
+     */
+    public function isSuperAdmin(): bool
+    {
+        return DB::table(config('permission.table_names.model_has_roles'))
+            ->join(config('permission.table_names.roles').' as r', 'r.id', '=', 'role_id')
+            ->where('model_type', $this->getMorphClass())
+            ->where('model_id', $this->getKey())
+            ->where('r.name', 'super-admin')
+            ->exists();
     }
 }

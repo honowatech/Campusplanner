@@ -9,6 +9,8 @@ return [
         'signed_out' => 'Déconnexion réussie',
         'not_authenticated' => 'Utilisateur non authentifié',
         'authenticated' => 'Utilisateur authentifié',
+        'unknown_school' => "Aucune école active ne correspond à ce code. Demandez-le à l'administration de votre établissement.",
+        'no_school' => "Ce compte n'est rattaché à aucune école. Contactez l'administrateur de votre établissement.",
     ],
 
     'password_reset' => [
@@ -60,6 +62,7 @@ return [
         'unauthenticated' => 'Non authentifié.',
         'tenant_suspended' => 'Votre compte est suspendu. Contactez votre administrateur.',
         'demo_delete_disabled' => 'Les suppressions sont désactivées sur le tenant démo.',
+        'demo_sensitive_disabled' => 'Cette action est désactivée sur le compte de démonstration.',
         'feature_not_included' => 'Cette fonctionnalité n\'est pas incluse dans votre pack d\'abonnement.',
     ],
 ];

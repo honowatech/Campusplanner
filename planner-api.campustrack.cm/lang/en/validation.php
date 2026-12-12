@@ -151,6 +151,7 @@ return [
 
     'attributes' => [
         'email' => 'email address',
+        'school_code' => 'school code',
         'password' => 'password',
         'name' => 'name',
     ],

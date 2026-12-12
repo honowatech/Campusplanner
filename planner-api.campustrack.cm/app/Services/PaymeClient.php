@@ -60,7 +60,9 @@ class PaymeClient
             }
         }
 
-        Cache::put($key, (string) $token, max(60, $ttl - 60));
+        // Borné à 1 h : un `expires_at` lointain ne doit ni figer un jeton
+        // révoqué, ni dépasser la capacité du cache en base (entier 32 bits).
+        Cache::put($key, (string) $token, min(3600, max(60, $ttl - 60)));
 
         return (string) $token;
     }

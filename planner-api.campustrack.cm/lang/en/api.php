@@ -9,6 +9,8 @@ return [
         'signed_out' => 'User signed out successfully',
         'not_authenticated' => 'User not authenticated',
         'authenticated' => 'User is authenticated',
+        'unknown_school' => "No active school matches this code. Ask your school's administration for it.",
+        'no_school' => "This account is not linked to any school. Contact your school's administrator.",
     ],
 
     'password_reset' => [
@@ -60,6 +62,7 @@ return [
         'unauthenticated' => 'Unauthenticated.',
         'tenant_suspended' => 'Your account is suspended. Contact your administrator.',
         'demo_delete_disabled' => 'Deletions are disabled on the demo tenant.',
+        'demo_sensitive_disabled' => 'This action is disabled on the demo account.',
         'feature_not_included' => 'This feature is not included in your subscription plan.',
     ],
 ];
